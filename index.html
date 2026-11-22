@@ -353,7 +353,7 @@ table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;p
     $("presetPage").setAttribute("aria-hidden", "true");
   }
   function showPresetEditor(name, isNew=false) {
-    if (calibrating || recordingMode) { alert("Сначала закончи текущую калибровку или останови запись ритма."); return; }
+    if (calibrating || recordingMode) { showToast("Сначала закончи текущую калибровку или останови запись ритма.", "info"); return; }
     if (isNew) {
       activePresetName = "";
       Object.keys(profiles).forEach(n => delete profiles[n]);
@@ -376,7 +376,7 @@ table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;p
   }
   function startNewPreset() { showPresetEditor("", true); }
   function returnToPresetList() {
-    if (calibrating) { alert("Дождись окончания калибровки."); return; }
+    if (calibrating) { showToast("Дождись окончания калибровки.", "info"); return; }
     $("presetEditor").style.display = "none";
     $("presetListView").style.display = "block";
     $("newPresetBtn").style.visibility = "visible";
@@ -427,7 +427,7 @@ table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;p
       table.appendChild(tbody);details.appendChild(table);
       const actions=document.createElement("div");actions.className="preset-actions";
       const use=document.createElement("button");use.textContent="✓ Выбрать эту установку";use.addEventListener("click",()=>{loadPreset(name);$("draftBar").classList.remove("show");closePresetPage();});
-      const rename=document.createElement("button");rename.textContent="✏️ Имя";rename.addEventListener("click",()=>{const next=prompt("Новое название установки:",name);if(!next||!next.trim()||next.trim()===name)return;const clean=next.trim();if(presets[clean]){alert("Такое название уже существует.");return;}presets[clean]=presets[name];delete presets[name];if(activePresetName===name)activePresetName=clean;savePresetStorage();renderPresets();renderPresetCards();});
+      const rename=document.createElement("button");rename.textContent="✏️ Имя";rename.addEventListener("click",()=>{const next=prompt("Новое название установки:",name);if(!next||!next.trim()||next.trim()===name)return;const clean=next.trim();if(presets[clean]){showToast("Такое название уже существует.", "error");return;}presets[clean]=presets[name];delete presets[name];if(activePresetName===name)activePresetName=clean;savePresetStorage();renderPresets();renderPresetCards();});
       const exportBtn=document.createElement("button");exportBtn.textContent="⬇ Файл";exportBtn.title="Скачать файл калибровки";exportBtn.addEventListener("click",()=>exportPreset(name));
       const del=document.createElement("button");del.textContent="🗑";del.title="Удалить установку";del.className="danger";del.addEventListener("click",()=>{if(!confirm(`Удалить установку «${name}»?`))return;delete presets[name];if(activePresetName===name){activePresetName="";Object.keys(profiles).forEach(n=>delete profiles[n]);try{localStorage.setItem(STORAGE_KEY,"{}");}catch(_){}}savePresetStorage();renderPresets();renderProfiles();updateProfileStatus();renderPresetCards();});
       actions.append(use,rename,exportBtn,del);details.appendChild(actions);
@@ -491,6 +491,7 @@ table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;p
       let restoredAudioCount = 0;
       for (const [key, profile] of Object.entries(imported)) {
         const raw = rawProfiles[key] || {};
+        delete profile.audioData; delete profile.audioType;
         profile.audioKey = name + "::" + key;
         if (typeof raw.audioData === "string" && raw.audioData.startsWith("data:")) {
           const response = await fetch(raw.audioData);
@@ -1113,6 +1114,7 @@ table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;p
     setStatus(`Слушаю в реальном времени. Распознаются только откалиброванные инструменты (${calibrated.length} из ${NAMES.length}). Метроном движется без звука. Нажми «Остановить запись», когда закончишь.`);
   }
 
+  document.addEventListener("contextmenu", e => { if (!e.target.closest("input,textarea,[contenteditable=true]")) e.preventDefault(); });
   $("importCalibrationBtn").addEventListener("click", () => $("importCalibrationFile").click());
   $("importCalibrationFile").addEventListener("change", async e => { const file=e.target.files && e.target.files[0]; if(file) await importPresetFile(file); e.target.value=""; });
   $("openPresetsBtn").addEventListener("click", openPresetPage);
