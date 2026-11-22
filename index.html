@@ -12,7 +12,14 @@
 <meta name="description" content="Мобильный экспериментальный прототип для калибровки звука барабанов и визуализации ритма.">
 <style>
 :root{color-scheme:dark;--bg:#0b1020;--panel:#151d31;--panel2:#1d2942;--text:#f3f6ff;--muted:#aab6d0;--accent:#70e1c1;--warn:#ffd479;--line:#34415e}
-*{box-sizing:border-box}body{margin:0;background:linear-gradient(180deg,#10182b,#090d18);color:var(--text);font:16px system-ui,-apple-system,Segoe UI,sans-serif}
+*{box-sizing:border-box}
+html,body,button,select,.preset-card-head,.analysis-card,.panel,svg,div,span,p,h1,h2,table,th,td{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+input,textarea,[contenteditable="true"]{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
+img,svg{-webkit-user-drag:none;user-drag:none}
+.toast-host{position:fixed;z-index:3000;left:14px;right:14px;top:max(14px,env(safe-area-inset-top));display:flex;flex-direction:column;gap:9px;align-items:center;pointer-events:none}
+.toast{width:min(460px,100%);padding:13px 16px;border-radius:15px;background:linear-gradient(145deg,#1d2b43,#121c30);border:1px solid #40516f;color:var(--text);box-shadow:0 12px 34px #0008;font-size:14px;line-height:1.45;opacity:0;transform:translateY(-9px);transition:opacity .2s ease,transform .2s ease}
+.toast.visible{opacity:1;transform:translateY(0)}.toast.success{border-color:#397a69}.toast.error{border-color:#9a5960}.toast.info{border-color:#526482}
+body{margin:0;background:linear-gradient(180deg,#10182b,#090d18);color:var(--text);font:16px system-ui,-apple-system,Segoe UI,sans-serif}
 main{max-width:760px;margin:auto;padding:18px 14px 40px}.top{padding:8px 2px 16px}h1{font-size:27px;line-height:1.15;margin:0 0 8px}.sub{color:var(--muted);font-size:14px;line-height:1.5}
 .panel{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:15px;margin:12px 0}
 h2{font-size:17px;margin:0 0 12px}.instruments{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
@@ -176,6 +183,7 @@ table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;p
   </div>
 </div>
 
+<div id="toastHost" class="toast-host" aria-live="polite" aria-atomic="true"></div>
 <div id="calibrationOverlay" aria-live="polite"><div class="calibration-box"><div id="calibrationInstrument">Инструмент</div><svg id="calibrationStaff" viewBox="0 0 220 100" aria-label="Нота на нотном стане"></svg><div id="calibrationCounter">0/8</div><div id="calibrationHint">Сыграй 8 отдельных ударов. Счётчик увеличится после каждого распознанного удара.</div></div></div>
 <script>
 (() => {
@@ -428,20 +436,50 @@ table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;p
   }
 
 
-  function exportPreset(name) {
-    const preset = presets[name];
-    if (!preset) return;
-    const payload = {format:"DrumLab-calibration",version:1,name,exportedAt:new Date().toISOString(),profiles:serializeProfiles(preset.profiles)};
-    const blob = new Blob([JSON.stringify(payload,null,2)],{type:"application/json"});
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a"); a.href=url; a.download=`DrumLab-${name.replace(/[^\p{L}\p{N}_-]+/gu,"_")}.json`;
-    document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(url),1000);
+  async function blobToDataUrl(blob) {
+    return new Promise((resolve,reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ""));
+      reader.onerror = () => reject(reader.error || new Error("Не удалось прочитать аудиозапись"));
+      reader.readAsDataURL(blob);
+    });
   }
+  async function exportPreset(name) {
+    const preset = presets[name];
+    if (!preset) { showToast("Установка не найдена.", "error"); return; }
+    const exportProfiles = serializeProfiles(preset.profiles);
+    let audioCount = 0;
+    try {
+      for (const [key, profile] of Object.entries(preset.profiles)) {
+        let audio = profile.audioBlob || null;
+        if (!audio && profile.audioKey) audio = await loadCalibrationAudio(profile.audioKey);
+        if (!audio) audio = await loadCalibrationAudio(name + "::" + key);
+        if (audio && audio.size) {
+          exportProfiles[key].audioData = await blobToDataUrl(audio);
+          exportProfiles[key].audioType = audio.type || "audio/webm";
+          audioCount++;
+        }
+      }
+      const payload = {format:"DrumLab-calibration",version:2,name,exportedAt:new Date().toISOString(),audioIncluded:audioCount,profiles:exportProfiles};
+      const blob = new Blob([JSON.stringify(payload)],{type:"application/json"});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href=url; a.download="DrumLab-" + name.replace(/[^\\p{L}\\p{N}_-]+/gu,"_") + ".json";
+      a.style.display="none"; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(()=>URL.revokeObjectURL(url),5000);
+      showToast("Файл готов. Включено аудиозаписей: " + audioCount + ".", "success");
+    } catch(err) {
+      console.error("Экспорт калибровки:",err);
+      showToast("Не удалось подготовить файл: " + (err.message || "ошибка экспорта"), "error");
+    }
+  }
+
   async function importPresetFile(file) {
     try {
       const data = JSON.parse(await file.text());
-      if (!data || data.format !== "DrumLab-calibration" || data.version !== 1 || !data.profiles || typeof data.profiles !== "object") throw new Error("Файл не похож на файл калибровки DrumLab.");
-      const imported = hydrateProfiles(data.profiles);
+      if (!data || data.format !== "DrumLab-calibration" || ![1,2].includes(data.version) || !data.profiles || typeof data.profiles !== "object") throw new Error("Файл не похож на файл калибровки DrumLab.");
+      const rawProfiles = data.profiles;
+      const imported = hydrateProfiles(rawProfiles);
       if (!Object.keys(imported).length) throw new Error("В файле нет корректных профилей инструментов.");
       let name = String(data.name || "Импортированная установка").trim().slice(0,50) || "Импортированная установка";
       if (presets[name]) {
@@ -450,15 +488,37 @@ table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;p
       }
       presets[name] = {profiles:imported,updated:new Date().toISOString()};
       activePresetName = name;
+      let restoredAudioCount = 0;
+      for (const [key, profile] of Object.entries(imported)) {
+        const raw = rawProfiles[key] || {};
+        profile.audioKey = name + "::" + key;
+        if (typeof raw.audioData === "string" && raw.audioData.startsWith("data:")) {
+          const response = await fetch(raw.audioData);
+          const audioBlob = await response.blob();
+          profile.audioBlob = audioBlob;
+          await saveCalibrationAudio(profile.audioKey, audioBlob);
+          restoredAudioCount++;
+        }
+      }
       Object.keys(profiles).forEach(n=>delete profiles[n]);
       Object.assign(profiles,hydrateProfiles(serializeProfiles(imported)));
       try { localStorage.setItem(STORAGE_KEY,JSON.stringify(serializeProfiles(profiles))); } catch (_) {}
       savePresetStorage(); renderPresets(); renderPresetCards(); renderProfiles(); updateProfileStatus();
       $("presetStatus").textContent = `Импортирована установка «${name}»: ${Object.keys(imported).length} инструментов. Она уже выбрана.`;
-      alert(`Калибровка «${name}» загружена. Откалибровано инструментов: ${Object.keys(imported).length}.`);
-    } catch(err) { alert("Не удалось загрузить калибровку: " + err.message); }
+      showToast(`Калибровка «${name}» загружена: ${Object.keys(imported).length} инструментов, аудиозаписей восстановлено: ${restoredAudioCount}.`, "success");
+    } catch(err) { console.error("Импорт калибровки:",err); showToast("Не удалось загрузить калибровку: " + err.message, "error"); }
   }
 
+  function showToast(message, type="info") {
+    const host = $("toastHost");
+    if (!host) return;
+    const item = document.createElement("div");
+    item.className = "toast " + type;
+    item.textContent = message;
+    host.appendChild(item);
+    requestAnimationFrame(() => item.classList.add("visible"));
+    setTimeout(() => { item.classList.remove("visible"); setTimeout(()=>item.remove(),250); }, 3600);
+  }
   function setStatus(text) { $("conversionStatus").textContent = text; }
 
   function openAudioDb() {
