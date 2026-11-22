@@ -88,7 +88,9 @@ table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;p
 .analysis-empty{font-size:12px;color:var(--muted);line-height:1.4;padding:3px 0 7px}
 @media(max-width:370px){.analysis-grid{grid-template-columns:1fr}.analysis-card{padding:11px}}
 
-  </style>
+  
+#calibrationOverlay{position:fixed;inset:0;z-index:200;background:rgba(5,9,17,.88);display:none;align-items:center;justify-content:center;padding:18px}#calibrationOverlay.show{display:flex}.calibration-box{width:min(420px,100%);background:linear-gradient(155deg,#1a2740,#10182b);border:1px solid #425270;border-radius:22px;padding:22px;text-align:center;box-shadow:0 18px 60px #0008}#calibrationInstrument{font-size:22px;font-weight:800;margin-bottom:4px}#calibrationStaff{display:block;width:100%;height:96px;margin:10px auto 14px}#calibrationCounter{font-size:36px;font-weight:850;color:var(--accent);font-variant-numeric:tabular-nums}#calibrationHint{font-size:13px;color:var(--muted);margin-top:8px;line-height:1.5}
+</style>
 </head>
 <body>
 <div id="splash" aria-label="Загрузка DrumLab"><div class="splash-logo"><img src="icon.svg" alt="DrumLab"></div><div class="splash-name">DrumLab</div><div class="splash-caption">Слушай ритм. Записывай музыку.</div><div class="splash-loader"></div></div>
@@ -173,6 +175,8 @@ table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;p
     </div>
   </div>
 </div>
+
+<div id="calibrationOverlay" aria-live="polite"><div class="calibration-box"><div id="calibrationInstrument">Инструмент</div><svg id="calibrationStaff" viewBox="0 0 220 100" aria-label="Нота на нотном стане"></svg><div id="calibrationCounter">0/8</div><div id="calibrationHint">Сыграй 8 отдельных ударов. Счётчик увеличится после каждого распознанного удара.</div></div></div>
 <script>
 (() => {
   const $ = id => document.getElementById(id);
@@ -595,6 +599,9 @@ table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;p
     return dot / ((Math.sqrt(na*nb)) || 1);
   }
 
+
+  function showCalibrationUI(category,count=0){const overlay=$("calibrationOverlay");overlay.classList.add("show");$("calibrationInstrument").textContent=category;$("calibrationCounter").textContent=count+"/8";const svg=$("calibrationStaff");const cymbals=["Ride","Ride Bell","Hi-Hat закрытый","Hi-Hat открытый","Hi-Hat ногой","Snare Rim Shot","Snare Cross Stick","Snare Ghost Note","Cha-Cha Bell","Mambo Cowbell"].includes(category);const yMap={"Ride":14,"Ride Bell":4,"Hi-Hat закрытый":34,"Hi-Hat открытый":34,"Hi-Hat ногой":80,"Бочка":80,"Snare":54,"Snare Rim Shot":54,"Snare Cross Stick":54,"Snare Ghost Note":54,"Tom 1":44,"Tom 2":34,"Floor Tom":64,"Cha-Cha Bell":4,"Mambo Cowbell":4};const y=yMap[category]||54;let m="";for(let i=0;i<5;i++)m+='<line x1="18" y1="'+(24+i*12)+'" x2="202" y2="'+(24+i*12)+'" stroke="#8793ad" stroke-width="1.3"/>';m+='<line x1="34" y1="24" x2="34" y2="72" stroke="#dce5fa" stroke-width="3"/><line x1="42" y1="24" x2="42" y2="72" stroke="#dce5fa" stroke-width="3"/>';m+='<line x1="115" y1="'+y+'" x2="115" y2="'+(y-26)+'" stroke="#70e1c1" stroke-width="2"/>';if(cymbals)m+='<path d="M 108 '+(y-5)+' L 122 '+(y+5)+' M 122 '+(y-5)+' L 108 '+(y+5)+'" stroke="#ffd479" stroke-width="3" stroke-linecap="round"/>';else m+='<ellipse cx="115" cy="'+y+'" rx="9" ry="6" fill="#70e1c1" transform="rotate(-18 115 '+y+')"/>';svg.innerHTML=m;}
+  function hideCalibrationUI(){$("calibrationOverlay").classList.remove("show");}
   async function beginCalibration(name, category = name, variantLabel = "Основной вариант") {
     if (recordingMode) {
       setStatus("Сначала останови запись ритма, затем калибруй инструменты.");
@@ -629,6 +636,7 @@ table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;p
     hitLatched = false;
     belowReleaseSince = 0;
     lastRms = 0;
+    showCalibrationUI(category,0);
     renderProfiles();
     $("startConvertBtn").disabled = true;
     $("stopConvertBtn").disabled = true;
@@ -642,6 +650,7 @@ table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;p
       calibrationPeakHz.push(peakHz);
       calibrationHitTimes.push({time: (now - recorderStartedAt) / 1000, peakHz, rms});
       calibrationHits++;
+      showCalibrationUI(calibratingCategory || calibratingName, calibrationHits);
       setStatus(`Калибровка «${calibratingCategory || calibratingName}», вариант «${calibratingVariantLabel || "Основной вариант"}»: принято ${calibrationHits}/8.`);
       renderProfiles();
       if (calibrationHits >= 8) finishCalibration();
@@ -671,6 +680,7 @@ table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;p
     profiles[finishedName] = {feature:avg, count, peakHz:avgPeakHz, updated:new Date().toISOString(), audioKey, category:calibratingCategory || finishedName, variantLabel:calibratingVariantLabel || "Основной вариант"};
     saveProfiles();
     calibrating = false;
+    hideCalibrationUI();
     calibratingName = null;
     calibratingCategory = null;
     calibratingVariantLabel = null;
