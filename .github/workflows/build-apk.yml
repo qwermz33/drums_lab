@@ -156,8 +156,12 @@ jobs:
           cd android
           chmod +x gradlew
           ./gradlew assembleDebug
+          BUILD_TOOLS=$(dirname "$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)")
+          "$BUILD_TOOLS/apksigner" sign --ks "$HOME/.android/debug.keystore" --ks-key-alias androiddebugkey --ks-pass pass:android --key-pass pass:android --out app/build/outputs/apk/debug/app-permanent.apk app/build/outputs/apk/debug/app-debug.apk
+          mv app/build/outputs/apk/debug/app-permanent.apk app/build/outputs/apk/debug/app-debug.apk
           APK_SIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
-          "$APK_SIGNER" verify --print-certs app/build/outputs/apk/debug/app-debug.apk | grep -iF '8c6bec7f01f9674ea35966a4563b2455a9f5b5d0960a70eb637fb9e669297ca5'
+          "$APK_SIGNER" verify --print-certs app/build/outputs/apk/debug/app-debug.apk | tee /tmp/drumlab-cert.txt
+          grep -iF '8c6bec7f01f9674ea35966a4563b2455a9f5b5d0960a70eb637fb9e669297ca5' /tmp/drumlab-cert.txt
 
       - name: Package APK into a simple ZIP
         shell: bash
