@@ -97,6 +97,8 @@ table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;p
 
   
 #calibrationOverlay{position:fixed;inset:0;z-index:200;background:rgba(5,9,17,.88);display:none;align-items:center;justify-content:center;padding:18px}#calibrationOverlay.show{display:flex}.calibration-box{width:min(420px,100%);background:linear-gradient(155deg,#1a2740,#10182b);border:1px solid #425270;border-radius:22px;padding:22px;text-align:center;box-shadow:0 18px 60px #0008}#calibrationInstrument{font-size:22px;font-weight:800;margin-bottom:4px}#calibrationStaff{display:block;width:72%;max-width:300px;height:96px;margin:10px auto 14px}#calibrationCounter{font-size:36px;font-weight:850;color:var(--accent);font-variant-numeric:tabular-nums}#calibrationHint{font-size:13px;color:var(--muted);margin-top:8px;line-height:1.5}
+.preset-actions{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:12px 0 0}.preset-actions button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:54px;padding:6px 2px;font-size:10px;border-radius:11px;background:#101a2b}.preset-actions button svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}.preset-actions button:first-child{color:var(--accent);border-color:#376b62}.preset-actions button.danger{color:#ffaaaa;border-color:#63404a}
+#appDialog{position:fixed;inset:0;z-index:2500;background:#050911bb;display:flex;align-items:center;justify-content:center;padding:18px}#appDialog[hidden]{display:none}.app-dialog-box{width:min(380px,100%);background:#151d31;border:1px solid #40516f;border-radius:20px;padding:20px;box-shadow:0 16px 50px #0009}.app-dialog-box h2{font-size:19px}.app-dialog-box p{color:var(--muted);font-size:14px;line-height:1.5}.app-dialog-box input{width:100%;font:inherit;color:var(--text);background:#0b1020;border:1px solid #40516f;border-radius:10px;padding:12px;margin:6px 0 16px}.app-dialog-box .row button{min-height:44px;font-size:14px}.app-dialog-box .row button:last-child{background:var(--accent);color:#09221d;font-weight:700}
 </style>
 </head>
 <body>
@@ -161,7 +163,7 @@ table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;p
     <div id="presetListView">
       <div class="note">Нажми на установку, чтобы раскрыть её таблицу. Каждая установка хранит собственные настройки.</div>
       <div class="import-export"><button id="importCalibrationBtn">📂 Загрузить калибровку</button><input id="importCalibrationFile" type="file" accept=".json,application/json" hidden></div>
-      <div class="note">Файл калибровки содержит звуковые профили инструментов, но не содержит аудиозаписи ударов. После импорта профили сразу доступны для распознавания.</div>
+      <div class="note">Файл калибровки содержит звуковые профили и доступные аудиозаписи ударов. После импорта профили сразу доступны для распознавания.</div>
       <div id="presetCards"></div>
     </div>
     <div id="presetEditor" style="display:none">
@@ -308,12 +310,31 @@ table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;p
     $("presetStatus").textContent = `Загружен пресет «${name}». Можно сразу начинать запись ритма.`;
   }
 
-  function saveCurrentAsPreset() {
+  function appDialog(message, initial=null, danger=false) {
+    return new Promise(resolve=>{
+      const overlay=document.createElement("div");overlay.id="appDialog";
+      overlay.innerHTML='<div class="app-dialog-box" role="dialog" aria-modal="true"><h2></h2><p></p><input type="text" aria-label="Название установки"><div class="row"><button>Отмена</button><button></button></div></div>';
+      const input=overlay.querySelector("input"), buttons=overlay.querySelectorAll("button");
+      overlay.querySelector("h2").textContent=initial!==null?"Название установки":danger?"Удаление установки":"Подтверждение";
+      overlay.querySelector("p").textContent=message;
+      input.hidden=initial===null;input.value=initial||"";
+      buttons[1].textContent=initial!==null?"Сохранить":danger?"Удалить":"Подтвердить";
+      if(danger){buttons[1].style.background="#a84c59";buttons[1].style.color="white";}
+      const finish=value=>{overlay.remove();resolve(value);};
+      buttons[0].onclick=()=>finish(initial===null?false:null);
+      buttons[1].onclick=()=>finish(initial===null?true:input.value);
+      overlay.addEventListener("keydown",e=>{if(e.key==="Escape")buttons[0].click();if(e.key==="Enter"&&e.target===input)buttons[1].click();});
+      document.body.appendChild(overlay);if(initial!==null)input.focus();else buttons[0].focus();
+    });
+  }
+  window.drumlabExportResult=(message,ok)=>showToast(message,ok?"success":"info");
+  function actionIcon(button,label,path){button.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true">'+path+'</svg><span></span>';button.querySelector("span").textContent=label;button.setAttribute("aria-label",label);}
+  async function saveCurrentAsPreset() {
     if (calibrating || recordingMode) { $("presetStatus").textContent = "Сначала закончи калибровку или останови запись ритма."; return; }
     const name = $("presetNameInput").value.trim();
     if (!name) { $("presetStatus").textContent = "Введи название пресета."; return; }
     if (!Object.keys(profiles).length) { $("presetStatus").textContent = "Сначала откалибруй хотя бы один инструмент."; return; }
-    if (presets[name] && name !== activePresetName && !confirm(`Пресет «${name}» уже существует. Перезаписать его текущей калибровкой?`)) return;
+    if (presets[name] && name !== activePresetName && !await appDialog(`Пресет «${name}» уже существует. Перезаписать его текущей калибровкой?`)) return;
     activePresetName = name;
     presets[name] = {profiles:hydrateProfiles(serializeProfiles(profiles)),updated:new Date().toISOString()};
     saveProfiles(); savePresetStorage(); renderPresets(); updateProfileStatus();
@@ -331,10 +352,10 @@ table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;p
     $("presetStatus").textContent = `Пресет переименован в «${next}».`;
   }
 
-  function deleteActivePreset() {
+  async function deleteActivePreset() {
     if (!activePresetName || !presets[activePresetName]) return;
     const old = activePresetName;
-    if (!confirm(`Удалить пресет «${old}»? Это нельзя отменить.`)) return;
+    if (!await appDialog(`Удалить пресет «${old}»? Это нельзя отменить.`,null,true)) return;
     delete presets[old]; activePresetName = "";
     Object.keys(profiles).forEach(n => delete profiles[n]);
     try { localStorage.setItem(STORAGE_KEY, "{}"); } catch (_) {}
@@ -426,10 +447,10 @@ table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;p
       });
       table.appendChild(tbody);details.appendChild(table);
       const actions=document.createElement("div");actions.className="preset-actions";
-      const use=document.createElement("button");use.textContent="✓ Выбрать эту установку";use.addEventListener("click",()=>{loadPreset(name);$("draftBar").classList.remove("show");closePresetPage();});
-      const rename=document.createElement("button");rename.textContent="✏️ Имя";rename.addEventListener("click",()=>{const next=prompt("Новое название установки:",name);if(!next||!next.trim()||next.trim()===name)return;const clean=next.trim();if(presets[clean]){showToast("Такое название уже существует.", "error");return;}presets[clean]=presets[name];delete presets[name];if(activePresetName===name)activePresetName=clean;savePresetStorage();renderPresets();renderPresetCards();});
-      const exportBtn=document.createElement("button");exportBtn.textContent="⬇ Файл";exportBtn.title="Скачать файл калибровки";exportBtn.addEventListener("click",()=>exportPreset(name));
-      const del=document.createElement("button");del.textContent="🗑";del.title="Удалить установку";del.className="danger";del.addEventListener("click",()=>{if(!confirm(`Удалить установку «${name}»?`))return;delete presets[name];if(activePresetName===name){activePresetName="";Object.keys(profiles).forEach(n=>delete profiles[n]);try{localStorage.setItem(STORAGE_KEY,"{}");}catch(_){}}savePresetStorage();renderPresets();renderProfiles();updateProfileStatus();renderPresetCards();});
+      const use=document.createElement("button");actionIcon(use,"Выбрать",'<path d="m5 12 4 4L19 6"/>');use.addEventListener("click",()=>{loadPreset(name);$("draftBar").classList.remove("show");closePresetPage();});
+      const rename=document.createElement("button");actionIcon(rename,"Имя",'<path d="m4 16 12-12 4 4L8 20H4z"/>');rename.addEventListener("click",async()=>{const next=await appDialog("Новое название установки:",name);if(!next||!next.trim()||next.trim()===name)return;const clean=next.trim();if(presets[clean]){showToast("Такое название уже существует.", "error");return;}presets[clean]=presets[name];delete presets[name];if(activePresetName===name)activePresetName=clean;savePresetStorage();renderPresets();renderPresetCards();});
+      const exportBtn=document.createElement("button");actionIcon(exportBtn,"Файл",'<path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/>');exportBtn.title="Скачать файл калибровки";exportBtn.addEventListener("click",()=>exportPreset(name));
+      const del=document.createElement("button");actionIcon(del,"Удалить",'<path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 10v7m4-7v7"/>');del.title="Удалить установку";del.className="danger";del.addEventListener("click",async()=>{if(!await appDialog(`Удалить установку «${name}»?`,null,true))return;delete presets[name];if(activePresetName===name){activePresetName="";Object.keys(profiles).forEach(n=>delete profiles[n]);try{localStorage.setItem(STORAGE_KEY,"{}");}catch(_){}}savePresetStorage();renderPresets();renderProfiles();updateProfileStatus();renderPresetCards();});
       actions.append(use,rename,exportBtn,del);details.appendChild(actions);
       card.append(head,details);host.appendChild(card);
     });
@@ -461,6 +482,8 @@ table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;p
         }
       }
       const payload = {format:"DrumLab-calibration",version:2,name,exportedAt:new Date().toISOString(),audioIncluded:audioCount,profiles:exportProfiles};
+      const filename="DrumLab-" + name.replace(/[^\p{L}\p{N}_-]+/gu,"_") + ".json";
+      if(window.DrumLabFiles && typeof window.DrumLabFiles.save==="function"){window.DrumLabFiles.save(filename,JSON.stringify(payload));return;}
       const blob = new Blob([JSON.stringify(payload)],{type:"application/json"});
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
