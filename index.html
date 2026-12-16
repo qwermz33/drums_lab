@@ -99,6 +99,33 @@ table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;p
 #calibrationOverlay{position:fixed;inset:0;z-index:200;background:rgba(5,9,17,.88);display:none;align-items:center;justify-content:center;padding:18px}#calibrationOverlay.show{display:flex}.calibration-box{width:min(420px,100%);background:linear-gradient(155deg,#1a2740,#10182b);border:1px solid #425270;border-radius:22px;padding:22px;text-align:center;box-shadow:0 18px 60px #0008}#calibrationInstrument{font-size:22px;font-weight:800;margin-bottom:4px}#calibrationStaff{display:block;width:72%;max-width:300px;height:96px;margin:10px auto 14px}#calibrationCounter{font-size:36px;font-weight:850;color:var(--accent);font-variant-numeric:tabular-nums}#calibrationHint{font-size:13px;color:var(--muted);margin-top:8px;line-height:1.5}
 .preset-actions{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:12px 0 0}.preset-actions button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:54px;padding:6px 2px;font-size:10px;border-radius:11px;background:#101a2b}.preset-actions button svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}.preset-actions button:first-child{color:var(--accent);border-color:#376b62}.preset-actions button.danger{color:#ffaaaa;border-color:#63404a}
 #appDialog{position:fixed;inset:0;z-index:2500;background:#050911bb;display:flex;align-items:center;justify-content:center;padding:18px}#appDialog[hidden]{display:none}.app-dialog-box{width:min(380px,100%);background:#151d31;border:1px solid #40516f;border-radius:20px;padding:20px;box-shadow:0 16px 50px #0009}.app-dialog-box h2{font-size:19px}.app-dialog-box p{color:var(--muted);font-size:14px;line-height:1.5}.app-dialog-box input{width:100%;font:inherit;color:var(--text);background:#0b1020;border:1px solid #40516f;border-radius:10px;padding:12px;margin:6px 0 16px}.app-dialog-box .row button{min-height:44px;font-size:14px}.app-dialog-box .row button:last-child{background:var(--accent);color:#09221d;font-weight:700}
+
+/* Future Lab — visual layer, existing controls and notation retained */
+:root{--bg:#0d0e18;--panel:#1b1d2b;--panel2:#242637;--text:#eef0ff;--muted:#a9acc5;--accent:#b49aff;--warn:#ffd479;--line:#39374f}
+body,.preset-page{background:radial-gradient(ellipse at 80% 0%,#292044 0,transparent 42%),linear-gradient(160deg,#171925,#090b15 70%);background-attachment:fixed}
+.headerbar h1{letter-spacing:.3px;font-weight:800;text-shadow:0 0 20px #9a72ff45}
+button,select,.disk-btn,.icon-btn{background:linear-gradient(145deg,#2b2e40,#181a27);border:1px solid #414058;box-shadow:inset 0 1px 0 #ffffff0d,0 5px 12px #0005;color:var(--text)}
+button:active{box-shadow:inset 2px 3px 8px #0008;transform:scale(.97)}
+.panel,.rhythm-settings,.preset-card,.analysis-card,.app-dialog-box,.calibration-box,.placement-guide{background:linear-gradient(145deg,#25283a,#171926);border:1px solid #3c3a54;border-radius:20px;box-shadow:inset 0 1px 0 #ffffff12,0 8px 20px #0004}
+.rhythm-settings{padding:16px;justify-content:space-between;gap:12px}
+.meter-numbers,.bpm-control .step-value{color:#f2ecff;text-shadow:0 0 12px #a481ff70}
+.primary{background:linear-gradient(110deg,#7250d8,#a27aff 65%,#7566e8);color:#fff;border:1px solid #c1a8ff80;box-shadow:0 4px 20px #8659ff40,inset 0 1px 0 #ffffff40}
+.secondary:disabled{opacity:.55}
+#rhythmPanel{background:transparent;box-shadow:none;border:0}
+#notationWrap{background:#10121e!important;border:1px solid #34354c;border-radius:16px;padding:4px 3px}
+#notation{filter:none}
+.metro-arm{background:linear-gradient(#e9dfff,#ad8aff,#7560d8);box-shadow:0 0 10px #a17bff66}
+.metro-pivot{background:#b49aff;box-shadow:0 0 15px #b49aff99}
+.metro-base{background:linear-gradient(#3c3c56,#202236);border-color:#56516e}
+.metro-weight{background:#c9b5ff;border-color:#eee5ff}
+.preset-actions button,.analysis-state,.analysis-add{background:#1b1c2a;border-color:#42405c}
+.preset-actions button:first-child{color:#b49aff;border-color:#66518f}
+#splash{background:radial-gradient(ellipse at 50% 40%,#30234f,#141626 48%,#090b16)}
+.splash-logo{filter:drop-shadow(0 0 22px #9a72ff55)}
+.splash-loader:after{background:linear-gradient(90deg,#9b75ff,#55cfff)}
+.app-dialog-box .row button:last-child{background:#9b75ef;color:#fff}
+@media(max-width:380px){.rhythm-settings{padding:12px;gap:8px}.bpm-control{margin-left:0}}
+
 </style>
 </head>
 <body>
@@ -373,7 +400,10 @@ table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;p
     }
     return false;
   };
+  history.replaceState({drumlabPage:"home"},"");
+  window.addEventListener("popstate",()=>{ if(window.drumlabBack()) { const page=$("presetPage").classList.contains("open")?"presets":"home"; if(page==="presets" && history.state?.drumlabPage!=="presets") history.pushState({drumlabPage:page},""); } });
   function openPresetPage() {
+    if(history.state?.drumlabPage!=="presets") history.pushState({drumlabPage:"presets"},"");
     $("presetEditor").style.display = "none"; $("presetListView").style.display = "block"; $("newPresetBtn").style.visibility = "visible";
     renderPresetCards();
     $("presetPage").classList.add("open");
@@ -399,6 +429,7 @@ table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;p
       $("editorTitle").textContent = "Установка: " + name;
       $("draftStatus").textContent = "Изменения калибровки будут сохранены в этой установке.";
     }
+    if(history.state?.drumlabPage!=="editor") history.pushState({drumlabPage:"editor"},"");
     $("presetListView").style.display = "none";
     $("presetEditor").style.display = "block";
     $("newPresetBtn").style.visibility = "hidden";
@@ -1038,7 +1069,7 @@ table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;p
     for(let i=0;i<times.length;i++){const t=times[i],end=(Math.floor(t/barTicks)+1)*barTicks;const gap=Math.min(end-t,(times[i+1]??(t+24))-t);const tu=tuplets.get(Math.floor(t/24));const choices=tu?[96,48,24,12,8,6,4,3]:[96,48,24,12,6,3];const d=choices.find(v=>v<=gap+0.01)||3;bars[Math.floor(t/barTicks)].push({t,d,names:[...slots.get(t)],tu});}
     const rows=[];let row=[],used=0;
     for(let i=0;i<count;i++){const need=Math.max(85,barTicks/24*22,bars[i].length*17);if(row.length&&(used+need>width-40||row.length>=4)){rows.push(row);row=[];used=0;}row.push({i,need});used+=need;}if(row.length)rows.push(row);
-    let m="";const ink="#dce5fa", line="#8793ad";
+    let m="";const ink="#eef0ff", line="#9296b0";
     const path=(d,c=ink,w=1.3)=>'<path d="'+d+'" fill="none" stroke="'+c+'" stroke-width="'+w+'" stroke-linecap="round"/>';
     const label=(x,y,v,size=10)=>'<text x="'+x+'" y="'+y+'" fill="'+ink+'" font-size="'+size+'" text-anchor="middle">'+v+'</text>';
     const noteY=(name,y)=>y+(POSITIONS[name]-42)*0.36;
