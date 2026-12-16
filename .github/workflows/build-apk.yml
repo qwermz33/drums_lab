@@ -129,12 +129,19 @@ jobs:
               @Override public void onCreate(Bundle state) {
                   super.onCreate(state);
                   getBridge().getWebView().addJavascriptInterface(new ExportBridge(), "DrumLabFiles");
-              }
-              @Override public void onBackPressed() {
-                  getBridge().getWebView().evaluateJavascript("window.drumlabBack ? window.drumlabBack() : false", result -> {
-                      if (!"true".equals(result)) super.onBackPressed();
+                  getOnBackPressedDispatcher().addCallback(this, new androidx.activity.OnBackPressedCallback(true) {
+                      @Override public void handleOnBackPressed() {
+                          getBridge().getWebView().evaluateJavascript("window.drumlabBack ? window.drumlabBack() : false", result -> {
+                              if (!"true".equals(result)) {
+                                  setEnabled(false);
+                                  try { getOnBackPressedDispatcher().onBackPressed(); }
+                                  finally { setEnabled(true); }
+                              }
+                          });
+                      }
                   });
               }
+
               public class ExportBridge {
                   @JavascriptInterface public void save(String name, String data) {
                       runOnUiThread(() -> {
