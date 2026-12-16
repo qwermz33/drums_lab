@@ -398,7 +398,8 @@ button:active{box-shadow:inset 2px 3px 8px #0008;transform:scale(.97)}
       else closePresetPage();
       return true;
     }
-    return false;
+    showToast("Ты на главном экране DrumLab.", "info");
+    return true;
   };
   history.replaceState({drumlabPage:"home"},"");
   window.addEventListener("popstate",()=>{ if(window.drumlabBack()) { const page=$("presetPage").classList.contains("open")?"presets":"home"; if(page==="presets" && history.state?.drumlabPage!=="presets") history.pushState({drumlabPage:page},""); } });
@@ -1084,7 +1085,16 @@ button:active{box-shadow:inset 2px 3px 8px #0008;transform:scale(.97)}
         const events=bars[bar.i], pad=9;
         const xpos=t=>x0+pad+(t-start)/barTicks*Math.max(1,bw-2*pad);
         const cross=n=>!["Бочка","Snare","Tom 1","Tom 2","Floor Tom"].includes(n);
-        const rest=(t,d)=>{const x=xpos(t),yy=y+16;if(d>=48)m+='<rect x="'+(x-3)+'" y="'+(yy+(d>=96?0:-3))+'" width="6" height="3" fill="'+ink+'"/>';else if(d>=24)m+=path("M "+(x+2)+" "+(yy-8)+" l -4 5 5 5 -4 3 3 4");else {m+=path("M "+(x+3)+" "+(yy-7)+" l -5 15");for(let j=0;j<(d>=12?1:d>=6?2:3);j++)m+=path("M "+(x+2-j)+" "+(yy-6+j*4)+" q -8 3 -5 -2");}};
+        const rest=(t,d)=>{
+          const x=xpos(t),yy=y+16;
+          if(d>=48){m+='<rect x="'+(x-3.8)+'" y="'+(yy+(d>=96?0:-3.2))+'" width="7.6" height="3.2" fill="'+ink+'"/>';return;}
+          if(d>=24){m+='<path transform="translate('+x+' '+yy+')" fill="'+ink+'" d="M -2 -12 C -1 -9 5 -6 3 -3 L -1 1 C -3 3 4 5 2 7 C -4 5 -5 9 -1 12 C -7 10 -7 5 -3 4 L 0 2 L -5 -4 L 0 -8 Z"/>';return;}
+          const n=d>=12?1:d>=6?2:3;
+          m+='<g transform="translate('+x+' '+yy+')">';
+          m+=path("M 4 "+(-7-(n-1)*3)+" L -2 "+(8+(n-1)*2),ink,1.15);
+          for(let j=0;j<n;j++){const v=-7-(n-1)*3+j*5;m+='<ellipse cx="-2.5" cy="'+v+'" rx="2.1" ry="1.8" fill="'+ink+'"/>';m+=path("M -3 "+(v+1)+" Q 0 "+(v+5)+" 4 "+v,ink,1.25);}
+          m+='</g>';
+        };
         const rests=(from,to)=>{let t=from;for(const d of [96,48,24,12,6,3])while(to-t>=d-0.01){rest(t,d);t+=d;}};
         let cursor=start;
         for(const e of events){
@@ -1095,7 +1105,7 @@ button:active{box-shadow:inset 2px 3px 8px #0008;transform:scale(.97)}
             if(cross(n)){m+=path("M "+(x-3)+" "+(yy-3)+" l 6 6 M "+(x+3)+" "+(yy-3)+" l -6 6",c,1.5);if(n==="Hi-Hat открытый")m+='<circle cx="'+x+'" cy="'+(yy-7)+'" r="2.5" fill="none" stroke="'+c+'"/>';if(n==="Ride Bell")m+='<circle cx="'+x+'" cy="'+yy+'" r="1.5" fill="'+c+'"/>';}
             else m+='<ellipse cx="'+x+'" cy="'+yy+'" rx="4.3" ry="2.8" fill="'+(e.d>=48?"none":c)+'" stroke="'+c+'" stroke-width="1.2" transform="rotate(-18 '+x+' '+yy+')"/>';
           });
-          if(e.d<96){m+=path("M "+(x+4)+" "+bottom+" V "+stem);const flags=e.d>=24?0:e.d>=12?1:e.d>=6?2:3;for(let j=0;j<flags;j++)m+=path("M "+(x+4)+" "+(stem+j*4)+" q 9 4 5 11");}
+          if(e.d<96){m+=path("M "+(x+4)+" "+bottom+" V "+stem);const flags=e.d>=24?0:e.d>=12?1:e.d>=6?2:3;for(let j=0;j<flags;j++)m+=path("M "+(x+4)+" "+(stem+j*4)+" c 0 5 10 5 7 12 q 0 2 -3 4");}
           cursor=e.t+e.d;
         }
         if(bar.i<count-1||!events.length)rests(cursor,start+barTicks);
