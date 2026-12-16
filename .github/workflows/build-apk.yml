@@ -88,6 +88,34 @@ jobs:
           p.write_text(s)
           PY
           npx cap sync android
+          python - <<'PY'
+          from pathlib import Path
+          import re
+          root = Path("android/app/src/main/res")
+          drawable = root / "drawable"
+          drawable.mkdir(exist_ok=True)
+          icon = '''<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+          <path android:fillColor="#10182B" android:pathData="M0,0H108V108H0Z"/>
+          <path android:strokeColor="#70E1C1" android:strokeWidth="3" android:pathData="M22,35V77L13,87M22,77L31,87M86,39V77L77,87M86,77L95,87"/>
+          <path android:fillColor="#F4D58A" android:pathData="M8,33Q22,25 36,33Q22,41 8,33M73,37Q86,29 99,37Q86,45 73,37"/>
+          <path android:fillColor="#314E60" android:strokeColor="#70E1C1" android:strokeWidth="2" android:pathData="M30,34H52V53H30ZM56,34H78V53H56ZM17,54H37V70H17ZM71,54H91V70H71Z"/>
+          <path android:fillColor="#213A4B" android:strokeColor="#70E1C1" android:strokeWidth="3" android:pathData="M54,48A22,22 0,1 0,54 92A22,22 0,1 0,54 48Z"/>
+          <path android:fillColor="#10182B" android:pathData="M54,54A16,16 0,1 0,54 86A16,16 0,1 0,54 54Z"/>
+          </vector>'''
+          (drawable / "drumlab_icon.xml").write_text(icon)
+          manifest = Path("android/app/src/main/AndroidManifest.xml")
+          m = manifest.read_text()
+          m = re.sub(r'android:icon="[^"]+"', 'android:icon="@drawable/drumlab_icon"', m)
+          m = re.sub(r'android:roundIcon="[^"]+"', 'android:roundIcon="@drawable/drumlab_icon"', m)
+          manifest.write_text(m)
+          for p in root.glob("values*/styles.xml"):
+              t = p.read_text()
+              t = re.sub(r'(<item name="windowSplashScreenAnimatedIcon">).*?(</item>)', r'\1@drawable/drumlab_icon\2', t)
+              t = re.sub(r'(<item name="windowSplashScreenBackground">).*?(</item>)', r'\1#10182B\2', t)
+              t = re.sub(r'(<item name="android:background">)@drawable/splash(</item>)', r'\1#10182B\2', t)
+              t = re.sub(r'(<style name="AppTheme.NoActionBarLaunch"[^>]*>)', lambda m:m.group(0) + ('' if 'name="windowSplashScreenBackground"' in t else '<item name="windowSplashScreenBackground">#10182B</item>') + ('' if 'name="windowSplashScreenAnimatedIcon"' in t else '<item name="windowSplashScreenAnimatedIcon">@drawable/drumlab_icon</item>'), t)
+              p.write_text(t)
+          PY
           cat > android/app/src/main/java/com/qwermz33/drumlab/MainActivity.java <<'JAVA'
           package com.qwermz33.drumlab;
           import android.content.Intent;
@@ -101,6 +129,11 @@ jobs:
               @Override public void onCreate(Bundle state) {
                   super.onCreate(state);
                   getBridge().getWebView().addJavascriptInterface(new ExportBridge(), "DrumLabFiles");
+              }
+              @Override public void onBackPressed() {
+                  getBridge().getWebView().evaluateJavascript("window.drumlabBack ? window.drumlabBack() : false", result -> {
+                      if (!"true".equals(result)) super.onBackPressed();
+                  });
               }
               public class ExportBridge {
                   @JavascriptInterface public void save(String name, String data) {
