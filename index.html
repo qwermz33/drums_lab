@@ -391,7 +391,8 @@ button:active{box-shadow:inset 2px 3px 8px #0008;transform:scale(.97)}
   }
 
   window.drumlabBack = function() {
-    if (!$("appDialog").hidden) { $("appDialog").querySelector("button")?.click(); return true; }
+    const dialog = $("appDialog");
+    if (dialog && !dialog.hidden) { const cancel = dialog.querySelector("button"); if (cancel) cancel.click(); return true; }
     if (calibrating) { showToast("Дождись окончания калибровки.", "info"); return true; }
     if ($("presetPage").classList.contains("open")) {
       if ($("presetEditor").style.display === "block") returnToPresetList();
