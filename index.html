@@ -180,7 +180,7 @@ button:active{box-shadow:inset 2px 3px 8px #0008;transform:scale(.97)}
       <div class="stat"><span class="small">Распознано ударов</span><b id="hitCount">0</b></div>
       <div class="stat"><span class="small">Оценка темпа</span><b><span id="tempo">—</span> <span class="small">BPM</span></b></div>
     </div>
-    <details style="margin:12px 0"><summary>Диагностика распознавания</summary><label>Чувствительность <input id="attackSensitivity" type="range" min="0" max="100" value="50"></label><label>Интервал, мс <input id="attackGap" type="number" min="25" max="150" value="45" style="width:65px"></label><label>Подавление шума <input id="attackNoise" type="range" min="0" max="100" value="50"></label><label><input id="attackPoly" type="checkbox" checked> Одновременные удары</label><div id="attackStats">Атаки: 0 · Ноты: 0 · Отклонено: 0</div></details><div id="notationWrap"><svg id="notation" viewBox="0 0 760 190" role="img" aria-label="Схема ритма в реальном времени"><text x="18" y="96" fill="#aab6d0" font-size="14">После калибровки нажми «Начать слушать и записывать ноты».</text></svg></div>
+    <details style="margin:12px 0"><summary>Диагностика распознавания</summary><label>Чувствительность <input id="attackSensitivity" type="range" min="0" max="100" value="50"></label><label>Интервал, мс <input id="attackGap" type="number" min="25" max="150" value="50" style="width:65px"></label><label>Подавление шума <input id="attackNoise" type="range" min="0" max="100" value="50"></label><label><input id="attackPoly" type="checkbox" checked> Одновременные удары</label><div id="attackStats">Атаки: 0 · Ноты: 0 · Отклонено: 0</div></details><div id="notationWrap"><svg id="notation" viewBox="0 0 760 190" role="img" aria-label="Схема ритма в реальном времени"><text x="18" y="96" fill="#aab6d0" font-size="14">После калибровки нажми «Начать слушать и записывать ноты».</text></svg></div>
   </section>
 
 </main>
@@ -261,7 +261,7 @@ button:active{box-shadow:inset 2px 3px 8px #0008;transform:scale(.97)}
   } catch (_) { activePresetName = ""; }
   let calibratingName = null, calibratingCategory = null, calibratingVariantLabel = null;
   let audioCtx = null, analyser = null, attackAnalyser = null, source = null, stream = null;
-  let previousBands=null, fluxFloor=0.15, previousFlux=0, detected=0, rejected=0; const instrumentLast=new Map();
+  let previousBands=null, fluxFloor=0.15, previousFlux=0, detected=0, rejected=0; const channelFloor=[.15,.15,.15], channelPrev=[0,0,0], channelLast=[-Infinity,-Infinity,-Infinity]; const instrumentLast=new Map();
   let raf = 0, running = false, calibrating = false, recordingMode = false, isCountIn = false, countInToken = 0;
   let calibrationFrames = [], calibrationHits = 0, calibrationPeakHz = [], calibrationHitTimes = [], recorderStartedAt = 0, lastHitAt = 0, lastRms = 0;
   // Детектор одного физического удара: повторно взводится только после затухания звука.
@@ -1093,33 +1093,38 @@ button:active{box-shadow:inset 2px 3px 8px #0008;transform:scale(.97)}
     const bands=new Float32Array(24);
     for(let i=1;i<db.length;i++){const hz=i*audioCtx.sampleRate/a.fftSize;if(hz<40||hz>16000)continue;const b=Math.min(23,Math.floor(24*Math.log(hz/40)/Math.log(400)));bands[b]=Math.max(bands[b],Math.max(0,db[i]+90));}
     if(!previousBands){previousBands=bands;return;}
-    let flux=0;for(let i=0;i<24;i++)flux+=Math.max(0,bands[i]-previousBands[i]);flux/=24;
+    const ranges=[[0,8],[7,19],[17,24]], flux=ranges.map(([lo,hi])=>{let v=0;for(let i=lo;i<hi;i++)v+=Math.max(0,bands[i]-previousBands[i]);return v/(hi-lo);});
     previousBands=bands;
-    const sens=Number($("attackSensitivity").value)/100, noise=Number($("attackNoise").value)/100, gap=Math.max(25,Math.min(150,Number($("attackGap").value)||45));
-    const threshold=Math.max(0.65+noise*.9,fluxFloor*(4-2*sens));
-    const onset=flux>threshold && flux>previousFlux*1.12 && rms>0.003+noise*.005 && now-lastHitAt>=gap;
-    previousFlux=flux;
-    if(!onset){fluxFloor=.97*fluxFloor+.03*Math.min(flux,threshold);return;}
-    lastHitAt=now;detected++;
-    const f=makeFeatures(getSpectrum()), ranked=Object.entries(profiles).map(([k,p])=>({name:p.category||k.split("::")[0],score:cosine(f.feature,p.feature),feature:p.feature})).filter(p=>NAMES.includes(p.name)).sort((a,b)=>b.score-a.score);
-    const best=ranked[0], selected=[];
-    if(best && best.score>=.42){
+    const sens=Number($("attackSensitivity").value)/100, noise=Number($("attackNoise").value)/100, gap=Math.max(25,Math.min(150,Number($("attackGap").value)||50));
+    const active=[];
+    for(let c=0;c<3;c++){
+      const threshold=Math.max(.65+noise*.9,channelFloor[c]*(4-2*sens));
+      if(flux[c]>threshold && flux[c]>channelPrev[c]*1.12 && rms>.003+noise*.005 && now-channelLast[c]>=gap){active.push(c);channelLast[c]=now;}
+      else channelFloor[c]=.97*channelFloor[c]+.03*Math.min(flux[c],threshold);
+      channelPrev[c]=flux[c];
+    }
+    if(!active.length)return;
+    detected++;
+    const f=makeFeatures(getSpectrum());
+    const family=n=>n==="Бочка"||n==="Floor Tom"?0:/Ride|Hi-Hat|Bell|Cowbell/.test(n)?2:1;
+    const ranked=Object.entries(profiles).map(([k,p])=>({name:p.category||k.split("::")[0],score:cosine(f.feature,p.feature),feature:p.feature})).filter(p=>NAMES.includes(p.name)).sort((a,b)=>b.score-a.score);
+    const eligible=ranked.filter(p=>active.includes(family(p.name))&&now-(instrumentLast.get(p.name)??-Infinity)>=gap);
+    const selected=[], best=eligible[0];
+    if(best&&best.score>=.40){
       selected.push(best);
       if($("attackPoly").checked){
-        // Conservative two-template fit: accept a second instrument only when it improves the fit.
-        for(const p of ranked){if(p.name===best.name||p.score<.35)continue;
+        for(const p of eligible){if(p.name===best.name||family(p.name)===family(best.name)||p.score<.32)continue;
           const c=cosine(best.feature,p.feature), den=1-c*c;if(den<.18)continue;
           const u=(best.score-c*p.score)/den,v=(p.score-c*best.score)/den;
-          if(u>.22&&v>.28&&v*p.score+u*best.score>best.score*best.score+.10){selected.push(p);break;}
+          if(u>.20&&v>.25&&v*p.score+u*best.score>best.score*best.score+.075){selected.push(p);break;}
         }
       }
     }
-    let accepted=0;
-    for(const p of selected){if(now-(instrumentLast.get(p.name)??-Infinity)<gap)continue;instrumentLast.set(p.name,now);hitHistory.push({time:(now-sessionStart)/1000,name:p.name,score:p.score,peakHz:f.peakHz,rms});accepted++;}
-    if(!accepted)rejected++;
+    for(const p of selected){instrumentLast.set(p.name,now);hitHistory.push({time:Math.max(0,(now-sessionStart)/1000),name:p.name,score:p.score,peakHz:f.peakHz,rms});}
+    if(!selected.length)rejected++;
     $("hitCount").textContent=hitHistory.length;
-    $("attackStats").textContent="Атаки: "+detected+" · Ноты: "+hitHistory.length+" · Отклонено: "+rejected;
-    if(accepted)renderNotation();
+    $("attackStats").textContent="Атаки: "+detected+" · Ноты: "+hitHistory.length+" · Отклонено: "+rejected+" · Каналы: "+active.map(c=>["НЧ","СЧ","ВЧ"][c]).join(", ");
+    if(selected.length)renderNotation();
   }
 
   function loop() {
@@ -1230,7 +1235,7 @@ button:active{box-shadow:inset 2px 3px 8px #0008;transform:scale(.97)}
     isCountIn = false;
     recordingMode = true;
     sessionStart = performance.now();
-    lastHitAt = 0; lastRms = 0; hitLatched = false; belowReleaseSince = 0; previousBands=null; previousFlux=0; fluxFloor=.15; detected=0; rejected=0; instrumentLast.clear(); $("attackStats").textContent="Атаки: 0 · Ноты: 0 · Отклонено: 0";
+    lastHitAt = 0; lastRms = 0; hitLatched = false; belowReleaseSince = 0; previousBands=null; previousFlux=0; fluxFloor=.15; detected=0; rejected=0; instrumentLast.clear(); channelFloor.fill(.15); channelPrev.fill(0); channelLast.fill(-Infinity); $("attackStats").textContent="Атаки: 0 · Ноты: 0 · Отклонено: 0";
     $("countInStatus").style.display = "none";
     $("metroBeatLabel").textContent = `Идёт запись · ${quarterBpm} BPM · метроном без звука`;
     setVisualMetronome(true);
