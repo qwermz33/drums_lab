@@ -1125,16 +1125,29 @@ button:active{box-shadow:inset 2px 3px 8px #0008;transform:scale(.97)}
     const f=makeFeatures(getSpectrum());
     const family=n=>n==="Бочка"||n==="Floor Tom"?0:/Ride|Hi-Hat|Bell|Cowbell/.test(n)?2:1;
     const ranked=Object.entries(profiles).map(([k,p])=>({name:p.category||k.split("::")[0],score:cosine(f.feature,p.feature),feature:p.feature})).filter(p=>NAMES.includes(p.name)).sort((a,b)=>b.score-a.score);
-    const eligible=ranked.filter(p=>active.includes(family(p.name))&&now-(instrumentLast.get(p.name)??-Infinity)>=gap);
-    const selected=[], best=eligible[0];
-    if(best&&best.score>=.40){
+    // Frequency channels detect attacks, not instrument identity.
+    // Compare every calibrated instrument before deciding whether the signal is a mixture.
+    const eligible=ranked.filter(p=>now-(instrumentLast.get(p.name)??-Infinity)>=gap);
+    const selected=[], best=ranked[0];
+    if(best && best.score>=.40 && eligible.includes(best)){
       selected.push(best);
-      if($("attackPoly").checked){
-        for(const p of eligible){if(p.name===best.name||family(p.name)===family(best.name)||p.score<.32)continue;
-          const c=cosine(best.feature,p.feature), den=1-c*c;if(den<.18)continue;
+      // A strong single-template match needs no additional note.
+      if($("attackPoly").checked && best.score<.78){
+        let second=null, improvement=.14;
+        for(const p of eligible){
+          if(p.name===best.name || !active.includes(family(p.name)) || p.score<.42)continue;
+          const c=cosine(best.feature,p.feature), den=1-c*c;
+          if(den<.22)continue;
+          // Fit two normalized templates; require positive contributions
+          // and independent residual evidence for the second template.
           const u=(best.score-c*p.score)/den,v=(p.score-c*best.score)/den;
-          if(u>.20&&v>.25&&v*p.score+u*best.score>best.score*best.score+.075){selected.push(p);break;}
+          const residual=p.score-c*best.score;
+          const gain=u*best.score+v*p.score-best.score*best.score;
+          if(u>=.32 && v>=.38 && residual>=.30 && gain>improvement){
+            improvement=gain;second=p;
+          }
         }
+        if(second)selected.push(second);
       }
     }
     for(const p of selected){instrumentLast.set(p.name,now);hitHistory.push({time:Math.max(0,(now-sessionStart)/1000),name:p.name,score:p.score,peakHz:f.peakHz,rms});}
